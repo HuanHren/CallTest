@@ -1,6 +1,3 @@
-Exit code: 0
-Wall time: 0.4 seconds
-Output:
 # 计算器 / CallLogGenerator
 
 一款面向 Android 的本地工具：启动时提供可正常使用的计算器，通话记录生成、批量规划、系统通话记录写入和数据管理功能位于 PIN / 生物识别保护区域中。
@@ -100,4 +97,3 @@ app/build/outputs/apk/device/app-device.apk
 ## 许可证
 
 除非仓库另有许可证文件说明，否则保留所有权利。
-
