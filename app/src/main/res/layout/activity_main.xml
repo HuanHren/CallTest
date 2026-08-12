@@ -6,11 +6,10 @@
     android:padding="16dp">
 
     <TextView
-        android:id="@+id/titleText"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="系统通话记录编辑器"
-        android:textSize="24sp"
+        android:text="CallTest · 非 Root 通话记录测试"
+        android:textSize="22sp"
         android:textStyle="bold" />
 
     <TextView
@@ -18,7 +17,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="正在检查权限…"
+        android:text="正在检查角色与权限…"
         android:textSize="14sp" />
 
     <LinearLayout
@@ -28,17 +27,38 @@
         android:orientation="horizontal">
 
         <Button
-            android:id="@+id/requestPermissionButton"
+            android:id="@+id/requestDialerRoleButton"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="申请权限" />
+            android:text="1. 设为默认电话" />
+
+        <Button
+            android:id="@+id/requestPermissionButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:text="2. 授权通话权限" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/openDialerButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="测试拨号器" />
 
         <Button
             android:id="@+id/refreshButton"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="6dp"
             android:layout_weight="1"
             android:text="刷新记录" />
     </LinearLayout>
@@ -47,7 +67,7 @@
         android:id="@+id/selectionText"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="8dp"
         android:text="当前：新建记录"
         android:textStyle="bold" />
 
@@ -78,13 +98,11 @@
     <Spinner
         android:id="@+id/typeSpinner"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp" />
+        android:layout_height="wrap_content" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
         android:orientation="horizontal">
 
         <Button
@@ -93,46 +111,36 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="新增" />
-
         <Button
             android:id="@+id/updateButton"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
             android:layout_weight="1"
             android:text="更新" />
-
         <Button
             android:id="@+id/deleteButton"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
             android:layout_weight="1"
             android:text="删除" />
-
         <Button
             android:id="@+id/clearSelectionButton"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
             android:layout_weight="1"
-            android:text="取消选择" />
+            android:text="取消" />
     </LinearLayout>
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:text="最近 100 条（点选一条后可修改或删除）"
+        android:layout_marginTop="8dp"
+        android:text="最近 100 条真实系统通话记录"
         android:textStyle="bold" />
 
     <ListView
         android:id="@+id/callList"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="4dp"
-        android:layout_weight="1"
-        android:choiceMode="singleChoice"
-        android:dividerHeight="1dp" />
-
+        android:layout_weight="1" />
 </LinearLayout>

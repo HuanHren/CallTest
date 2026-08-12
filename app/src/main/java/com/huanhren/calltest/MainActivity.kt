@@ -3,6 +3,7 @@ package com.huanhren.calltest
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -26,6 +27,7 @@ class MainActivity : Activity() {
     }
 
     private lateinit var repository: CallLogRepository
+    private lateinit var roleController: DialerRoleController
 
     private lateinit var statusText: TextView
     private lateinit var selectionText: TextView
@@ -46,24 +48,26 @@ class MainActivity : Activity() {
     )
 
     private val dateFormat: SimpleDateFormat
-        get() = SimpleDateFormat(DATE_PATTERN, Locale.getDefault()).apply {
-            isLenient = false
-        }
+        get() = SimpleDateFormat(DATE_PATTERN, Locale.getDefault()).apply { isLenient = false }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
         repository = CallLogRepository(contentResolver)
+        roleController = DialerRoleController(this)
         bindViews()
         setupTypeSpinner()
         setupActions()
         clearSelection()
         renderPermissionState()
 
-        if (hasReadPermission()) {
-            refreshRecords()
-        }
+        if (hasReadPermission()) refreshRecords()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::roleController.isInitialized) renderPermissionState()
     }
 
     private fun bindViews() {
@@ -85,19 +89,28 @@ class MainActivity : Activity() {
     }
 
     private fun setupActions() {
+        findViewById<Button>(R.id.requestDialerRoleButton).setOnClickListener {
+            roleController.requestRole()
+                .onFailure { toast("无法申请默认电话角色：${it.message.orEmpty()}") }
+        }
+
         findViewById<Button>(R.id.requestPermissionButton).setOnClickListener {
-            requestCallLogPermissions()
-        }
-
-        findViewById<Button>(R.id.refreshButton).setOnClickListener {
-            refreshRecords()
-        }
-
-        findViewById<Button>(R.id.addButton).setOnClickListener {
-            if (!hasWritePermission()) {
-                toast("没有 WRITE_CALL_LOG 权限，无法写入系统通话记录")
+            if (!roleController.isRoleHeld()) {
+                toast("请先把 CallTest 设为默认电话应用")
+                roleController.requestRole()
                 return@setOnClickListener
             }
+            requestCorePermissions()
+        }
+
+        findViewById<Button>(R.id.openDialerButton).setOnClickListener {
+            startActivity(Intent(this, DialerActivity::class.java))
+        }
+
+        findViewById<Button>(R.id.refreshButton).setOnClickListener { refreshRecords() }
+
+        findViewById<Button>(R.id.addButton).setOnClickListener {
+            if (!ensureWritable()) return@setOnClickListener
             val draft = parseDraft() ?: return@setOnClickListener
             repository.insert(draft)
                 .onSuccess { inserted ->
@@ -109,38 +122,20 @@ class MainActivity : Activity() {
         }
 
         findViewById<Button>(R.id.updateButton).setOnClickListener {
-            val id = selectedRecordId
-            if (id == null) {
-                toast("请先点选一条记录")
-                return@setOnClickListener
-            }
-            if (!hasWritePermission()) {
-                toast("没有 WRITE_CALL_LOG 权限，无法修改")
-                return@setOnClickListener
-            }
+            val id = selectedRecordId ?: return@setOnClickListener toast("请先点选一条记录")
+            if (!ensureWritable()) return@setOnClickListener
             val draft = parseDraft() ?: return@setOnClickListener
             repository.update(id, draft)
                 .onSuccess { changed ->
-                    if (changed) {
-                        toast("记录已修改并回读验证")
-                        refreshRecords()
-                    } else {
-                        toast("系统 Provider 没有修改这条记录")
-                    }
+                    toast(if (changed) "记录已修改并回读验证" else "系统 Provider 没有修改这条记录")
+                    if (changed) refreshRecords()
                 }
                 .onFailure { showOperationError("修改失败", it) }
         }
 
         findViewById<Button>(R.id.deleteButton).setOnClickListener {
-            val id = selectedRecordId
-            if (id == null) {
-                toast("请先点选一条记录")
-                return@setOnClickListener
-            }
-            if (!hasWritePermission()) {
-                toast("没有 WRITE_CALL_LOG 权限，无法删除")
-                return@setOnClickListener
-            }
+            val id = selectedRecordId ?: return@setOnClickListener toast("请先点选一条记录")
+            if (!ensureWritable()) return@setOnClickListener
             AlertDialog.Builder(this)
                 .setTitle("删除系统通话记录")
                 .setMessage("确定删除 id=$id？此操作会直接修改系统 CallLog。")
@@ -148,12 +143,10 @@ class MainActivity : Activity() {
                 .setPositiveButton("删除") { _, _ ->
                     repository.delete(id)
                         .onSuccess { deleted ->
+                            toast(if (deleted) "已删除" else "没有记录被删除")
                             if (deleted) {
-                                toast("已删除")
                                 clearSelection()
                                 refreshRecords()
-                            } else {
-                                toast("没有记录被删除")
                             }
                         }
                         .onFailure { showOperationError("删除失败", it) }
@@ -161,23 +154,46 @@ class MainActivity : Activity() {
                 .show()
         }
 
-        findViewById<Button>(R.id.clearSelectionButton).setOnClickListener {
-            clearSelection()
-        }
-
-        callList.setOnItemClickListener { _, _, position, _ ->
-            records.getOrNull(position)?.let(::selectRecord)
-        }
+        findViewById<Button>(R.id.clearSelectionButton).setOnClickListener { clearSelection() }
+        callList.setOnItemClickListener { _, _, position, _ -> records.getOrNull(position)?.let(::selectRecord) }
     }
 
-    private fun requestCallLogPermissions() {
+    private fun ensureWritable(): Boolean {
+        if (!roleController.isRoleHeld()) {
+            toast("CallTest 还不是默认电话应用，请先完成第 1 步")
+            return false
+        }
+        if (!hasWritePermission()) {
+            toast("WRITE_CALL_LOG 尚未授权，请点击“授权通话权限”")
+            return false
+        }
+        return true
+    }
+
+    private fun requestCorePermissions() {
         requestPermissions(
             arrayOf(
                 Manifest.permission.READ_CALL_LOG,
                 Manifest.permission.WRITE_CALL_LOG,
+                Manifest.permission.READ_PHONE_STATE,
+                Manifest.permission.CALL_PHONE,
             ),
             PERMISSION_REQUEST_CODE,
         )
+    }
+
+    @Deprecated("Deprecated in Android API; retained for default-dialer role result compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == DialerRoleController.REQUEST_CODE_DIALER_ROLE) {
+            renderPermissionState()
+            if (roleController.isRoleHeld()) {
+                toast("CallTest 已成为默认电话应用，继续申请通话权限")
+                requestCorePermissions()
+            } else {
+                toast("未授予默认电话应用角色")
+            }
+        }
     }
 
     override fun onRequestPermissionsResult(
@@ -196,11 +212,7 @@ class MainActivity : Activity() {
         renderPermissionState()
         if (!hasReadPermission()) {
             records = emptyList()
-            callList.adapter = ArrayAdapter(
-                this,
-                android.R.layout.simple_list_item_1,
-                listOf("没有 READ_CALL_LOG 权限"),
-            )
+            callList.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, listOf("没有 READ_CALL_LOG 权限"))
             return
         }
 
@@ -241,47 +253,38 @@ class MainActivity : Activity() {
 
     private fun parseDraft(): CallDraft? {
         val number = numberInput.text.toString().trim()
-        if (number.isBlank()) {
-            toast("请输入电话号码")
-            return null
-        }
+        if (number.isBlank()) return null.also { toast("请输入电话号码") }
 
-        val dateText = dateInput.text.toString().trim()
         val dateMillis = try {
-            dateFormat.parse(dateText)?.time ?: error("无法解析日期")
+            dateFormat.parse(dateInput.text.toString().trim())?.time ?: error("无法解析日期")
         } catch (_: Exception) {
             toast("日期格式必须是 $DATE_PATTERN")
             return null
         }
 
         val duration = durationInput.text.toString().trim().toLongOrNull()
-        if (duration == null || duration < 0) {
-            toast("通话时长必须是 0 或正整数秒")
-            return null
-        }
-
-        val type = typeOptions.getOrNull(typeSpinner.selectedItemPosition)?.second
-            ?: CallLog.Calls.INCOMING_TYPE
+        if (duration == null || duration < 0) return null.also { toast("通话时长必须是 0 或正整数秒") }
 
         return CallDraft(
             number = number,
             dateMillis = dateMillis,
             durationSeconds = duration,
-            type = type,
+            type = typeOptions.getOrNull(typeSpinner.selectedItemPosition)?.second ?: CallLog.Calls.INCOMING_TYPE,
         )
     }
 
     private fun renderPermissionState() {
         statusText.text = buildString {
-            append("Android SDK ${Build.VERSION.SDK_INT}  ·  ")
-            append("READ_CALL_LOG=")
+            append("Android SDK ${Build.VERSION.SDK_INT}\n")
+            append("默认电话角色=")
+            append(if (roleController.isRoleHeld()) "已获得" else "未获得")
+            append("\nREAD_CALL_LOG=")
             append(if (hasReadPermission()) "已授权" else "未授权")
-            append("  ·  WRITE_CALL_LOG=")
+            append(" · WRITE_CALL_LOG=")
             append(if (hasWritePermission()) "已授权" else "未授权")
-            append("\nProvider: ")
-            append(CallLog.Calls.CONTENT_URI)
-            if (!hasWritePermission()) {
-                append("\n若系统拒绝 WRITE_CALL_LOG，说明当前安装方式不具备受限权限；下一阶段再接 Root/系统角色通道。")
+            append("\nProvider: ${CallLog.Calls.CONTENT_URI}")
+            if (!roleController.isRoleHeld()) {
+                append("\n非 Root 路线：先由用户把 CallTest 设为默认电话应用，再申请通话权限。")
             }
         }
     }
