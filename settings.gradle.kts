@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "CallTest"
+rootProject.name = "CallLogGenerator"
 include(":app")
