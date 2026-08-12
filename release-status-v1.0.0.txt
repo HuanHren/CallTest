@@ -1,3 +1,0 @@
-RELEASE_PUBLISHED
-tag=v1.0.0
-asset=Calculator-v1.0.0.apk
