@@ -1,0 +1,33 @@
+name: Publish calculator v1.0.0
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - release-assets/Calculator-v1.0.0.apk
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.0.0 release-assets/Calculator-v1.0.0.apk \
+            --repo "${{ github.repository }}" \
+            --target 2ed4376fdc1e8cb403d9949eb7cc519331095e19 \
+            --title "计算器 v1.0.0" \
+            --notes "首个完整功能发布。默认启动为可用计算器，受保护区域提供单条与批量系统通话记录生成、系统记录读取、模板和数据管理。已在 Redmi 9A / Android 11 / MIUI 12 / 32 位环境验证。需要 READ_CALL_LOG、WRITE_CALL_LOG 和用于 SIM 识别的 READ_PHONE_STATE 权限。安装和使用前请备份重要通话记录，仅在获准管理的设备上使用。APK SHA-256: C8AE89E6450D57D51F85F9A6B682E447BF0E1D0456E314918DA32FCBB1BD8A77"
+      - name: Record completion
+        run: |
+          printf "RELEASE_PUBLISHED\ntag=v1.0.0\nasset=Calculator-v1.0.0.apk\n" > release-status-v1.0.0.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add release-status-v1.0.0.txt
+          git commit -m "chore: record v1.0.0 release"
+          git push
