@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.callloggenerator.R
 import com.example.callloggenerator.domain.generator.CallTypeStrategy
 import com.example.callloggenerator.domain.generator.DateRule
 import com.example.callloggenerator.domain.generator.GeneratedCall
@@ -55,9 +56,9 @@ import com.example.callloggenerator.domain.generator.NumberSelectionMode
 import com.example.callloggenerator.domain.generator.SimStrategy
 import com.example.callloggenerator.domain.generator.SlotApplicationMode
 import com.example.callloggenerator.domain.generator.TimeGenerationMode
-import com.example.callloggenerator.domain.generator.WeekdayFallbackWorkdayProvider
 import com.example.callloggenerator.domain.model.CallType
 import com.example.callloggenerator.domain.model.SimSlot
+import com.example.callloggenerator.ui.components.HelperText
 import com.example.callloggenerator.util.formatDuration
 import com.example.callloggenerator.util.formatFullDateTime
 import kotlinx.coroutines.flow.collectLatest
@@ -72,7 +73,11 @@ fun BatchGenerateRoute(
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
-        val required = listOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG)
+        val required = listOf(
+            Manifest.permission.READ_CALL_LOG,
+            Manifest.permission.WRITE_CALL_LOG,
+            Manifest.permission.READ_PHONE_STATE
+        )
         val missing = required.filter { permission ->
             grants[permission] != true && ContextCompat.checkSelfPermission(
                 context,
@@ -119,7 +124,7 @@ private fun BatchGenerateScreen(
             contentPadding = PaddingValues(20.dp, 12.dp, 20.dp, 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item { Text("规划只存在内存；确认后逐条写入 Android System CallLog Provider。") }
+            item { HelperText(R.string.helper_batch_intro) }
             item { SectionTitle("号码来源") }
             item {
                 ChoiceChips(
@@ -138,6 +143,7 @@ private fun BatchGenerateScreen(
                         minLines = 4
                     )
                 }
+                item { HelperText(R.string.helper_batch_numbers) }
                 item {
                     ChoiceChips(
                         listOf(NumberSelectionMode.SEQUENTIAL to "顺序", NumberSelectionMode.RANDOM to "随机"),
@@ -145,10 +151,28 @@ private fun BatchGenerateScreen(
                     ) { viewModel.updateState { copy(numberSelectionMode = it) } }
                 }
                 item {
+                    HelperText(
+                        if (state.numberSelectionMode == NumberSelectionMode.SEQUENTIAL) {
+                            R.string.helper_batch_number_sequential
+                        } else {
+                            R.string.helper_batch_number_random
+                        }
+                    )
+                }
+                item {
                     ChoiceChips(
-                        listOf(SlotApplicationMode.REPEAT_DAILY to "按天重复", SlotApplicationMode.UNIQUE_IN_RANGE to "范围内不重复"),
+                        listOf(SlotApplicationMode.REPEAT_DAILY to "号码可重复", SlotApplicationMode.UNIQUE_IN_RANGE to "范围内不重复"),
                         state.applicationMode
                     ) { viewModel.updateState { copy(applicationMode = it) } }
+                }
+                item {
+                    HelperText(
+                        if (state.applicationMode == SlotApplicationMode.REPEAT_DAILY) {
+                            R.string.helper_batch_number_repeat
+                        } else {
+                            R.string.helper_batch_number_unique
+                        }
+                    )
                 }
             } else {
                 item {
@@ -161,7 +185,7 @@ private fun BatchGenerateScreen(
                         }
                     }
                 }
-                item { Text("当前未内置未经验证的归属地号段库；此入口使用可替换 NumberRegionRepository。") }
+                item { HelperText(R.string.helper_batch_region_unavailable) }
             }
             item { SectionTitle("生成数量") }
             item {
@@ -169,6 +193,7 @@ private fun BatchGenerateScreen(
                     viewModel.setDigits({ copy(requestedCount = it) }, it)
                 }
             }
+            item { HelperText(R.string.helper_batch_count) }
             item { SectionTitle("日期范围") }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -176,14 +201,21 @@ private fun BatchGenerateScreen(
                     DateButton("结束日期", state.endDate, { value -> viewModel.updateState { copy(endDate = value) } }, Modifier.weight(1f))
                 }
             }
+            item { HelperText(R.string.helper_batch_dates) }
             item {
                 ChoiceChips(
-                    listOf(DateRule.EVERY_DAY to "每天", DateRule.LEGAL_WORKDAY to "法定工作日*") ,
+                    listOf(DateRule.EVERY_DAY to "每天", DateRule.LEGAL_WORKDAY to "周一至周五") ,
                     state.dateRule
                 ) { viewModel.updateState { copy(dateRule = it) } }
             }
-            if (state.dateRule == DateRule.LEGAL_WORKDAY) item {
-                Text(WeekdayFallbackWorkdayProvider.strategyLabel, color = MaterialTheme.colorScheme.error)
+            item {
+                HelperText(
+                    if (state.dateRule == DateRule.EVERY_DAY) {
+                        R.string.helper_batch_every_day
+                    } else {
+                        R.string.helper_batch_workday
+                    }
+                )
             }
             item { SectionTitle("时间生成模式") }
             item {
@@ -192,10 +224,36 @@ private fun BatchGenerateScreen(
                     state.timeMode
                 ) { viewModel.updateState { copy(timeMode = it) } }
             }
+            item {
+                HelperText(
+                    if (state.timeMode == TimeGenerationMode.RANDOM_WITHIN_SLOTS) {
+                        R.string.helper_batch_time_random
+                    } else {
+                        R.string.helper_batch_time_interval
+                    }
+                )
+            }
             if (state.timeMode == TimeGenerationMode.RANDOM_INTERVAL) {
                 item {
-                    Text("第一条开始：${state.intervalStart}（跟随开始日期；默认 09:00）")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DateButton(
+                            "第一条日期",
+                            state.intervalStart.toLocalDate(),
+                            { date -> viewModel.updateState { copy(intervalStart = date.atTime(intervalStart.toLocalTime())) } },
+                            Modifier.weight(1f)
+                        )
+                        TextField(
+                            state.intervalStart.toLocalTime().toString(),
+                            "开始时间 HH:mm",
+                            Modifier.weight(1f)
+                        ) { text ->
+                            runCatching { java.time.LocalTime.parse(text) }.getOrNull()?.let { time ->
+                                viewModel.updateState { copy(intervalStart = intervalStart.toLocalDate().atTime(time)) }
+                            }
+                        }
+                    }
                 }
+                item { HelperText(R.string.helper_batch_interval_start) }
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         NumberField(state.minIntervalSeconds, "最小间隔（秒）", Modifier.weight(1f)) {
@@ -206,8 +264,10 @@ private fun BatchGenerateScreen(
                         }
                     }
                 }
+                item { HelperText(R.string.helper_batch_interval_range) }
             }
             item { SectionTitle("生成时段（最多 5 个，HH:mm）") }
+            item { HelperText(R.string.helper_batch_slots) }
             itemsIndexed(state.timeSlots) { index, slot ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextField(slot.start, "开始", Modifier.weight(1f)) { viewModel.setTimeSlot(index, start = it) }
@@ -223,7 +283,7 @@ private fun BatchGenerateScreen(
                     Text(" 新增时段")
                 }
             }
-            item { SectionTitle("通话时长（秒；未接/拒接固定为 0）") }
+            item { SectionTitle("通话时长（秒）") }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     NumberField(state.minDurationSeconds, "最短", Modifier.weight(1f)) {
@@ -234,12 +294,22 @@ private fun BatchGenerateScreen(
                     }
                 }
             }
+            item { HelperText(R.string.helper_batch_duration) }
             item { SectionTitle("通话类型") }
             item {
                 ChoiceChips(
                     listOf<Pair<CallType?, String>>(null to "随机") + CallType.entries.map { it to it.label },
                     state.fixedCallType
                 ) { viewModel.updateState { copy(fixedCallType = it) } }
+            }
+            item {
+                HelperText(
+                    if (state.fixedCallType == null) {
+                        R.string.helper_batch_type_weighted
+                    } else {
+                        R.string.helper_batch_type_fixed
+                    }
+                )
             }
             if (state.fixedCallType == null) item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -265,7 +335,8 @@ private fun BatchGenerateScreen(
                     }
                 }
             }
-            item { Text("可用账户：${state.availableSimSlots.joinToString { it.label }}") }
+            item { HelperText("当前检测到：${state.availableSimSlots.joinToString { it.label }}") }
+            item { HelperText(R.string.helper_batch_sim) }
             item { SectionTitle("保存模板") }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -273,6 +344,7 @@ private fun BatchGenerateScreen(
                     Button(onClick = viewModel::savePreset) { Text("保存") }
                 }
             }
+            item { HelperText(R.string.helper_batch_preset) }
             if (state.presets.isNotEmpty()) item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(state.presets) { preset ->
@@ -289,6 +361,7 @@ private fun BatchGenerateScreen(
                     }
                 }
             }
+            item { HelperText(R.string.helper_batch_preview) }
             item { OperationStatus(state.operation) }
             item {
                 Button(
@@ -306,7 +379,10 @@ private fun BatchGenerateScreen(
     val preview = state.operation as? BatchOperationState.Preview
     if (preview != null) PreviewDialog(preview, state, viewModel::confirmWrite, viewModel::dismissOperation)
     val completed = state.operation as? BatchOperationState.Completed
-    if (completed != null) ResultDialog(completed.result, viewModel::dismissOperation)
+    if (completed != null) ResultDialog(completed.result) {
+        viewModel.dismissOperation()
+        onBack()
+    }
 }
 
 @Composable

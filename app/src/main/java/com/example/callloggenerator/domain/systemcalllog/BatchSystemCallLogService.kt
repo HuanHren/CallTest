@@ -36,9 +36,8 @@ class BatchSystemCallLogService(
         val failures = mutableListOf<BatchSystemWriteFailure>()
         var success = 0
         ordered.forEachIndexed { index, call ->
-            val account = accounts.getOrPut(call.simSlot) {
-                repository.resolvePhoneAccount(call.simSlot)
-            }
+            val account = if (accounts.containsKey(call.simSlot)) accounts[call.simSlot]
+            else repository.resolvePhoneAccount(call.simSlot).also { accounts[call.simSlot] = it }
             val result = runCatching { repository.writeAndVerify(call, account) }
                 .getOrElse { SystemCallLogWriteResult.UnknownError(it.message ?: "未知写入异常") }
             if (result is SystemCallLogWriteResult.Success) {
@@ -73,8 +72,8 @@ private fun SystemCallLogWriteResult.reasonText(): String = when (this) {
     is SystemCallLogWriteResult.Success -> "成功"
     is SystemCallLogWriteResult.AlreadySynced -> "已存在"
     is SystemCallLogWriteResult.PermissionDenied -> "缺少权限：${missingPermissions.joinToString()}"
-    SystemCallLogWriteResult.ProviderUnavailable -> "Provider 不可用"
-    SystemCallLogWriteResult.InsertReturnedNull -> "insert 返回 null"
+    SystemCallLogWriteResult.ProviderUnavailable -> "系统通话记录服务不可用"
+    SystemCallLogWriteResult.InsertReturnedNull -> "系统没有返回写入结果"
     is SystemCallLogWriteResult.VerificationFailed -> "回读失败：$reason"
     is SystemCallLogWriteResult.SecurityError -> "安全错误：$message"
     is SystemCallLogWriteResult.InvalidRecord -> "记录无效：$message"

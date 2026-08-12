@@ -144,8 +144,7 @@ class BatchGenerateViewModel(
         update { copy(operation = BatchOperationState.Planning) }
         viewModelScope.launch {
             val available = runCatching { systemRepository.availableSimSlots() }.getOrDefault(emptySet())
-            val effective = available.ifEmpty { mutableState.value.availableSimSlots }
-            val state = mutableState.value.copy(availableSimSlots = effective)
+            val state = mutableState.value.copy(availableSimSlots = available)
             mutableState.value = state
             val result = withContext(Dispatchers.Default) {
                 runCatching { planner.plan(state.toParams()) }

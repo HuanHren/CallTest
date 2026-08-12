@@ -56,9 +56,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.callloggenerator.R
 import com.example.callloggenerator.domain.model.CallType
 import com.example.callloggenerator.domain.model.SimSlot
 import com.example.callloggenerator.domain.systemcalllog.SystemCallLogWriteResult
+import com.example.callloggenerator.ui.components.HelperText
 import com.example.callloggenerator.util.formatEditorDate
 import com.example.callloggenerator.util.formatEditorTime
 import kotlinx.coroutines.flow.collectLatest
@@ -248,11 +250,9 @@ private fun EditorForm(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text(
-                if (isEditing) "此页面仅兼容编辑旧版 Room 记录。"
-                else "生成结果将直接写入 Android System CallLog Provider，不保存到 App Room。",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            HelperText(
+                if (isEditing) "此页面仅用于编辑应用中已有的旧记录。"
+                else androidx.compose.ui.res.stringResource(R.string.helper_single_intro)
             )
         }
         item { SectionTitle(if (isEditing) "联系人" else "号码") }
@@ -281,6 +281,7 @@ private fun EditorForm(
                 supportingText = state.phoneError?.let { message -> { Text(message) } }
             )
         }
+        if (!isEditing) item { HelperText(R.string.helper_single_number) }
 
         item { SectionTitle("通话信息") }
         item {
@@ -291,12 +292,22 @@ private fun EditorForm(
                 onSelected = onCallTypeChange
             )
         }
+        if (!isEditing) item {
+            HelperText(
+                if (state.callType == CallType.MISSED || state.callType == CallType.REJECTED) {
+                    R.string.helper_single_type_unanswered
+                } else {
+                    R.string.helper_single_type_answered
+                }
+            )
+        }
         item {
             DateTimeFields(
                 timestamp = state.startTimestamp,
                 onTimestampChange = onTimestampChange
             )
         }
+        if (!isEditing) item { HelperText(R.string.helper_single_datetime) }
         item {
             Column {
                 Text("通话时长", style = MaterialTheme.typography.labelLarge)
@@ -319,6 +330,7 @@ private fun EditorForm(
                 }
             }
         }
+        if (!isEditing) item { HelperText(R.string.helper_single_duration) }
 
         item { SectionTitle("SIM 卡") }
         item {
@@ -331,6 +343,7 @@ private fun EditorForm(
                 )
             }
         }
+        if (!isEditing) item { HelperText(R.string.helper_single_sim) }
         if (isEditing) {
             item {
                 OutlinedTextField(
@@ -384,15 +397,15 @@ private fun EditorForm(
 
 private fun SystemCallLogWriteResult.toSingleGenerationMessage(): String = when (this) {
     is SystemCallLogWriteResult.Success ->
-        "Provider 写入及回读验证成功。\nURI: $uri\n" +
-            "NUMBER=${verified.number}\nDATE=${verified.dateMillis}\n" +
-            "TYPE=${verified.systemType}\nDURATION=${verified.durationSeconds}\n\n" +
+        "系统通话记录写入并验证成功。\n" +
+            "号码：${verified.number}\n时间戳：${verified.dateMillis}\n" +
+            "系统类型：${verified.systemType}\n时长：${verified.durationSeconds} 秒\n\n" +
             "请打开 MIUI 电话 → 最近通话，确认该号码是否出现。"
     is SystemCallLogWriteResult.AlreadySynced -> "该记录已经写入：$uri"
     is SystemCallLogWriteResult.PermissionDenied -> "缺少权限：${missingPermissions.joinToString()}"
-    SystemCallLogWriteResult.ProviderUnavailable -> "系统 CallLog Provider 不可用。"
-    SystemCallLogWriteResult.InsertReturnedNull -> "Provider insert 返回 null。"
-    is SystemCallLogWriteResult.VerificationFailed -> "写入 URI: $uri\n回读验证失败：$reason"
+    SystemCallLogWriteResult.ProviderUnavailable -> "系统通话记录服务不可用。"
+    SystemCallLogWriteResult.InsertReturnedNull -> "系统没有返回写入结果。"
+    is SystemCallLogWriteResult.VerificationFailed -> "记录已提交，但回读验证失败：$reason"
     is SystemCallLogWriteResult.SecurityError -> "系统拒绝访问：$message"
     is SystemCallLogWriteResult.InvalidRecord -> "记录无效：$message"
     is SystemCallLogWriteResult.UnknownError -> "写入失败：$message"

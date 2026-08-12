@@ -13,6 +13,12 @@ import com.example.callloggenerator.data.systemcalllog.AndroidSystemCallLogRepos
 import com.example.callloggenerator.data.systemcalllog.SystemCallLogRepository
 import com.example.callloggenerator.domain.systemcalllog.SystemCallLogSyncService
 import com.example.callloggenerator.domain.systemcalllog.BatchSystemCallLogService
+import com.example.callloggenerator.security.AndroidKeystoreProtector
+import com.example.callloggenerator.security.AndroidPinValueStore
+import com.example.callloggenerator.security.PinRepository
+import com.example.callloggenerator.security.PrivacyPreferences
+import com.example.callloggenerator.security.SecurePinRepository
+import com.example.callloggenerator.security.SessionLockManager
 
 interface AppContainer {
     val callLogRepository: CallLogRepository
@@ -23,22 +29,39 @@ interface AppContainer {
     val systemCallLogRepository: SystemCallLogRepository
     val systemCallLogSyncService: SystemCallLogSyncService
     val batchSystemCallLogService: BatchSystemCallLogService
+    val pinRepository: PinRepository
+    val sessionLockManager: SessionLockManager
+    val privacyPreferences: PrivacyPreferences
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
-    private val database = CallLogDatabase.getInstance(context)
-    override val callLogRepository: CallLogRepository =
-        OfflineCallLogRepository(database.callLogDao())
-    override val backupManager = BackupManager(context.contentResolver, database)
-    override val generatorService = CallLogGeneratorService()
-    override val generationPresetRepository: GenerationPresetRepository =
-        OfflineGenerationPresetRepository(database.generationPresetDao())
-    override val generatedPreviewStore = GeneratedPreviewStore()
-    override val systemCallLogRepository: SystemCallLogRepository =
-        AndroidSystemCallLogRepository(context.applicationContext)
-    override val systemCallLogSyncService = SystemCallLogSyncService(
-        systemCallLogRepository,
-        database.systemCallLogSyncDao()
+    override val privacyPreferences = PrivacyPreferences(context.applicationContext)
+    override val sessionLockManager = SessionLockManager(
+        initialTimeoutMillis = privacyPreferences.lockTimeoutMillis
     )
-    override val batchSystemCallLogService = BatchSystemCallLogService(systemCallLogRepository)
+    override val pinRepository: PinRepository by lazy {
+        SecurePinRepository(
+            AndroidPinValueStore(context.applicationContext),
+            AndroidKeystoreProtector()
+        )
+    }
+    private val database by lazy { CallLogDatabase.getInstance(context) }
+    override val callLogRepository: CallLogRepository by lazy {
+        OfflineCallLogRepository(database.callLogDao())
+    }
+    override val backupManager by lazy { BackupManager(context.contentResolver, database) }
+    override val generatorService by lazy { CallLogGeneratorService() }
+    override val generationPresetRepository: GenerationPresetRepository by lazy {
+        OfflineGenerationPresetRepository(database.generationPresetDao())
+    }
+    override val generatedPreviewStore by lazy { GeneratedPreviewStore() }
+    override val systemCallLogRepository: SystemCallLogRepository by lazy {
+        AndroidSystemCallLogRepository(context.applicationContext)
+    }
+    override val systemCallLogSyncService by lazy {
+        SystemCallLogSyncService(systemCallLogRepository, database.systemCallLogSyncDao())
+    }
+    override val batchSystemCallLogService by lazy {
+        BatchSystemCallLogService(systemCallLogRepository)
+    }
 }

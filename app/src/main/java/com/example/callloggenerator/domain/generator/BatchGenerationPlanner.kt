@@ -33,9 +33,21 @@ class BatchGenerationPlanner(
             params.requestedCount > numbers.size
         ) return GenerationPlanResult.InsufficientNumberCapacity(params.requestedCount, numbers.size)
 
-        val scheduled = when (params.timeGenerationMode) {
-            TimeGenerationMode.RANDOM_WITHIN_SLOTS -> planRandomWithinSlots(params, dates)
-            TimeGenerationMode.RANDOM_INTERVAL -> planRandomInterval(params, dates)
+        val theoreticalCapacity = theoreticalCapacity(params, dates)
+        if (theoreticalCapacity < params.requestedCount) {
+            return GenerationPlanResult.InsufficientTimeCapacity(
+                params.requestedCount,
+                theoreticalCapacity
+            )
+        }
+        var scheduled = emptyList<PlannedCall>()
+        for (attempt in 0 until MAX_PLAN_ATTEMPTS) {
+            val candidate = when (params.timeGenerationMode) {
+                TimeGenerationMode.RANDOM_WITHIN_SLOTS -> planRandomWithinSlots(params, dates)
+                TimeGenerationMode.RANDOM_INTERVAL -> planRandomInterval(params, dates)
+            }
+            if (candidate.size > scheduled.size) scheduled = candidate
+            if (scheduled.size == params.requestedCount) break
         }
         if (scheduled.size < params.requestedCount) {
             return GenerationPlanResult.InsufficientTimeCapacity(params.requestedCount, scheduled.size)
@@ -70,12 +82,12 @@ class BatchGenerationPlanner(
         val result = mutableListOf<PlannedCall>()
         repeat(params.requestedCount) {
             var placed = false
-            repeat(MAX_ATTEMPTS_PER_CALL) {
-                if (free.isEmpty()) return@repeat
+            for (attempt in 0 until MAX_ATTEMPTS_PER_CALL) {
+                if (free.isEmpty()) break
                 val type = pickType(params.callTypeStrategy)
                 val duration = duration(type, params)
                 val candidates = free.filter { it.seconds >= duration }
-                if (candidates.isEmpty()) return@repeat
+                if (candidates.isEmpty()) continue
                 val window = candidates[random.nextInt(0, candidates.lastIndex)]
                 val latestOffset = window.seconds - duration
                 val offset = random.nextLong(0, latestOffset)
@@ -86,7 +98,7 @@ class BatchGenerationPlanner(
                 if (end < window.end) free += MutableWindow(end, window.end)
                 result += PlannedCall(start, duration, type, pickSim(params))
                 placed = true
-                return@repeat
+                break
             }
             if (!placed) return result
         }
@@ -165,6 +177,38 @@ class BatchGenerationPlanner(
         }
     }
 
+    private fun theoreticalCapacity(params: BatchGenerationParams, dates: List<LocalDate>): Int {
+        val windows = dates.flatMap { date ->
+            params.timeSlots.map { slot -> MutableWindow(date.atTime(slot.start), date.atTime(slot.end)) }
+        }.sortedBy(MutableWindow::start)
+        val minimumDuration = minimumPossibleDuration(params)
+        if (params.timeGenerationMode == TimeGenerationMode.RANDOM_WITHIN_SLOTS) {
+            if (minimumDuration == 0L) return MAX_BATCH_GENERATION
+            return windows.sumOf { (it.seconds / minimumDuration).toInt() }
+                .coerceAtMost(MAX_BATCH_GENERATION)
+        }
+        var candidate = params.intervalStart
+        var count = 0
+        while (count < MAX_BATCH_GENERATION) {
+            val aligned = align(candidate, minimumDuration, windows) ?: break
+            count++
+            candidate = aligned.plusSeconds(minimumDuration + params.minIntervalSeconds)
+        }
+        return count
+    }
+
+    private fun minimumPossibleDuration(params: BatchGenerationParams): Long =
+        when (val strategy = params.callTypeStrategy) {
+            is CallTypeStrategy.Fixed -> if (
+                strategy.type == CallType.MISSED || strategy.type == CallType.REJECTED
+            ) 0 else params.minDurationSeconds
+            is CallTypeStrategy.Weighted -> if (
+                strategy.weights.any { (type, weight) ->
+                    weight > 0 && (type == CallType.MISSED || type == CallType.REJECTED)
+                }
+            ) 0 else params.minDurationSeconds
+        }
+
     private fun validate(params: BatchGenerationParams): String? {
         val slots = params.timeSlots.sortedBy(TimeSlot::start)
         return when {
@@ -190,6 +234,7 @@ class BatchGenerationPlanner(
 
     companion object {
         const val MAX_ATTEMPTS_PER_CALL = 200
+        const val MAX_PLAN_ATTEMPTS = 20
         fun normalizeNumbers(numbers: List<String>): List<String> =
             numbers.map(String::trim).filter(String::isNotEmpty).distinct()
     }

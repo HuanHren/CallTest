@@ -1,3 +1,34 @@
 <resources>
-    <string name="app_name">通话记录生成器</string>
+    <string name="app_name">计算器</string>
+
+    <string name="helper_single_intro">确认后会直接写入系统通话记录，不会保存到应用的本地记录中。</string>
+    <string name="helper_single_number">号码会去除首尾空格；不能为空、不能包含换行，最长 128 个字符。</string>
+    <string name="helper_single_datetime">可选择过去或未来时间；未来时间在写入前需要再次确认。</string>
+    <string name="helper_single_duration">呼入和呼出使用此时长；未接和拒接会自动写为 0 秒。</string>
+    <string name="helper_single_type_answered">此类型会按填写的通话时长写入系统。</string>
+    <string name="helper_single_type_unanswered">未接和拒接不会使用填写的时长，系统记录中的时长固定为 0 秒。</string>
+    <string name="helper_single_sim">写入时会尝试匹配所选 SIM 的系统电话账户；实际 SIM 标识取决于设备提供的账户信息。</string>
+
+    <string name="helper_batch_intro">生成结果先在当前页面预览；确认后才会逐条写入系统通话记录。</string>
+    <string name="helper_batch_numbers">每行一个号码；会去除首尾空格、忽略空行，并自动合并完全相同的号码。</string>
+    <string name="helper_batch_number_sequential">按输入后的号码顺序循环分配给生成记录。</string>
+    <string name="helper_batch_number_random">先随机打乱有效号码，再按打乱后的顺序循环分配。</string>
+    <string name="helper_batch_number_repeat">号码可在同一任务中循环使用；当前实现不会在每天开始时重置顺序。</string>
+    <string name="helper_batch_number_unique">每个有效号码在整个任务中最多使用一次，生成数量不能超过号码数量。</string>
+    <string name="helper_batch_region_unavailable">当前版本未内置可靠的归属地号段数据，选择此模式暂时无法生成；请改用指定号码。</string>
+    <string name="helper_batch_count">这是整个日期范围的记录总数，不是每天的数量；一次可生成 1～300 条。</string>
+    <string name="helper_batch_dates">开始和结束日期都包含在生成范围内，只有符合日期规则的日期会参与生成。</string>
+    <string name="helper_batch_every_day">日期范围内的每一天都可用于生成。</string>
+    <string name="helper_batch_workday">当前仅按周一至周五筛选，不包含中国法定节假日和调休安排。</string>
+    <string name="helper_batch_time_random">在有效日期和时段内随机安排；每通电话会完整落在时段内，并自动避开时间重叠。</string>
+    <string name="helper_batch_time_interval">从第一条时间起向后安排；下一条会在上一通结束后，再等待设定的随机间隔。超出当前时段时会顺延到下一个可用时段。</string>
+    <string name="helper_batch_interval_start">仅间隔模式使用；若该时间不在可用时段内，会向后对齐到最近可容纳完整通话的时段。</string>
+    <string name="helper_batch_interval_range">间隔指上一通结束到下一通开始之间的等待时间，包含最小值和最大值。</string>
+    <string name="helper_batch_slots">最多 5 个时段，时段之间不能重叠；每通电话必须从开始到结束都落在某个时段内。</string>
+    <string name="helper_batch_duration">呼入和呼出会在最短与最长秒数之间随机取值；未接和拒接固定为 0 秒。</string>
+    <string name="helper_batch_type_fixed">所有生成记录都使用当前选中的通话类型。</string>
+    <string name="helper_batch_type_weighted">权重表示相对出现机会，无需合计为 100；权重为 0 的类型不会出现。</string>
+    <string name="helper_batch_sim">预览时会检测可用电话账户；随机模式会在检测到的 SIM 中等概率选择，实际显示取决于设备账户映射。</string>
+    <string name="helper_batch_preset">保存当前页面的完整生成配置；选择已有模板可恢复配置，同名保存会更新原模板。</string>
+    <string name="helper_batch_preview">预览会显示生成总数和前 5 条脱敏样例；只有点击“确认写入系统”后才会执行写入。</string>
 </resources>
