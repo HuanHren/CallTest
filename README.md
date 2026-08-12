@@ -1,75 +1,103 @@
-# CallTest — Stage 1 Core MVP
+Exit code: 0
+Wall time: 0.4 seconds
+Output:
+# 计算器 / CallLogGenerator
 
-这是一个直接读写 Android 系统 `CallLog.Calls` Provider 的测试工程，不使用自建数据库伪造通话列表。
+一款面向 Android 的本地工具：启动时提供可正常使用的计算器，通话记录生成、批量规划、系统通话记录写入和数据管理功能位于 PIN / 生物识别保护区域中。
 
-## 当前已实现
+> 本项目会读写 Android 系统通话记录。请仅在你拥有或获准管理的设备上使用，并在操作前备份重要数据。
 
-- 检测 `READ_CALL_LOG` / `WRITE_CALL_LOG`
-- 读取系统最近 100 条真实通话记录
-- 新增系统通话记录
-- 点选已有记录并修改：号码 / 日期时间 / 时长 / 类型
-- 删除已有系统通话记录
-- 新增、修改后回读验证
-- 所有写操作都显式由用户点击触发
+## 主要功能
 
-## 当前没有实现
+### 计算器与隐私保护
 
-- Root / Shizuku / 默认拨号应用权限通道
-- SIM1 / SIM2 与 `PHONE_ACCOUNT_*` 适配
-- 小米 / vivo / OPPO / 华为 / 荣耀 / 三星厂商扩展字段
-- 批量生成
-- 备份 / 回滚
-- 联系人缓存字段
-- 商业级 UI
+- 默认启动到计算器，支持四则运算、小数、百分比、正负数、连续计算和除零提示
+- 6 位 PIN；只保存盐值和派生哈希，不明文保存 PIN
+- 支持 Android 生物识别与设备凭据，能力不足时回退到 PIN
+- 冷启动锁定、离开前台超时锁定、手动返回计算器立即锁定
+- 受保护页面可选 `FLAG_SECURE` 截图保护
+- 受保护路由具有会话校验，不能仅靠跳转路由绕过认证
 
-这些都放到后续阶段，先验证最关键的系统 CallLog 写入链路。
+### 通话记录工具
 
-## 构建基线
+- 单条系统通话记录生成
+- 最多 300 条的批量规划、脱敏预览和确认写入
+- 呼入、呼出、未接、拒接类型映射
+- 指定号码顺序/随机分配及整个任务内号码不重复
+- 日期范围、周一至周五筛选、多时间段、随机时长和随机间隔
+- SIM 1、SIM 2 或可用账户随机选择
+- 系统通话记录读取、搜索及写入后回读验证
+- 生成模板和 JSON 导入导出
+- Room 本地数据库及非破坏性 Migration
 
-- Android 16 / `compileSdk 36`
-- `targetSdk 36`
-- `minSdk 26`
-- Android Gradle Plugin `9.2.1`
-- Gradle `9.4.1`
-- Java 17 bytecode target
-- Kotlin 使用 AGP 9.x 内置 Kotlin 支持
+## 批量生成规则
 
-## 打开工程
+- **范围内随机**：通话会完整落在所选时间段内，并自动避免时间重叠。
+- **开始间隔随机**：下一条记录从上一通结束后再等待随机间隔；当前时段放不下时顺延到下一个可用时段。
+- **通话时长**：呼入和呼出在配置范围内随机；未接和拒接固定为 0 秒。
+- **类型权重**：使用相对权重，无需合计为 100；权重为 0 的类型不会出现。
+- **工作日**：当前只按周一至周五筛选，不包含中国法定节假日和调休。
+- **归属地随机**：当前版本未内置可靠号段数据，因此暂不可用，请使用指定号码。
 
-建议使用当前稳定版 Android Studio 打开项目根目录。
+## 系统要求与权限
 
-仓库中包含 `gradle/wrapper/gradle-wrapper.properties`，但本压缩包没有附带二进制 `gradle-wrapper.jar`。最简单做法是在 Android Studio 中打开项目并让 IDE 配置 Gradle 9.4.1，或者在已安装 Gradle 的机器执行：
+- Android 8.0（API 26）及以上
+- `READ_CALL_LOG`
+- `WRITE_CALL_LOG`
+- `READ_PHONE_STATE`（SIM/电话账户识别）
+
+部分系统会限制通话记录权限。授权成功也不代表厂商电话应用一定展示写入内容；应用会验证系统记录是否已写入，最终显示情况请在系统电话 App 中人工确认。
+
+## 已验证设备
+
+- Redmi 9A / `M2006C3LC`（dandelion）
+- Android 11
+- MIUI 12
+- 32 位设备环境
+
+项目不依赖厂商私有权限、Root 或仅支持 64 位的原生库。
+
+## 构建
+
+环境：JDK 17、Android SDK 36。
 
 ```powershell
-gradle wrapper --gradle-version 9.4.1
-```
-
-然后：
-
-```powershell
+.\gradlew.bat testDebugUnitTest
+.\gradlew.bat lintDebug
 .\gradlew.bat assembleDebug
 ```
 
-## 首次测试
+用于低端真机启动性能测试的优化构建：
 
-1. 安装 Debug APK。
-2. 打开 App，点击“申请权限”。
-3. 看页面顶部 `READ_CALL_LOG` 与 `WRITE_CALL_LOG` 状态。
-4. 如果两者都成功：先点“刷新记录”，确认可以看到系统电话 App 的真实记录。
-5. 输入一个测试号码，保留当前时间，设置时长和类型，点击“新增”。
-6. 回到系统电话 App 的最近通话页面，确认是否出现该条记录。
-7. 再回本 App 点选记录，测试“更新”和“删除”。
+```powershell
+.\gradlew.bat assembleDevice
+.\gradlew.bat installDevice
+```
 
-## 关于 WRITE_CALL_LOG
+APK 输出：
 
-`WRITE_CALL_LOG` 在现代 Android 上属于受严格限制的通话记录权限。普通侧载 APK 即使声明了权限，也可能无法真正获得写权限。这不是代码按钮申请就一定能解决的问题。
+```text
+app/build/outputs/apk/debug/app-debug.apk
+app/build/outputs/apk/device/app-device.apk
+```
 
-因此 Stage 1 的目标是先确定你的设备当前安装方式能否直接获得权限。如果不能，Stage 2 会根据实际手机环境加入合适的 Root / 系统角色权限通道，而不是在代码里硬猜厂商字段。
+## 技术栈
 
-## 数据安全
+- Kotlin
+- Jetpack Compose / Material 3
+- MVVM / StateFlow / 单向数据流
+- Room
+- Android `CallLog.Calls` / `ContentResolver`
+- Android Keystore / BiometricPrompt
 
-当前版本直接修改系统通话记录。请先只用测试号码验证，重要记录建议先备份。后续会增加 App 内备份与恢复。
+## 安全说明
 
-## 仓库
+- 应用不会自动生成或自动写入系统通话记录。
+- 批量任务先生成预览，只有再次确认后才逐条写入。
+- 删除功能只应针对应用已跟踪的单条系统记录，不提供清空系统通话记录功能。
+- 调试或发布前请使用测试号码，并确认系统通话记录已有备份。
 
-正式仓库：`HuanHren/CallTest`。
+## 许可证
+
+除非仓库另有许可证文件说明，否则保留所有权利。
+
